@@ -31,9 +31,9 @@ export const useSyncMutation = <
 	const mutationResults = useMutation(options, queryClient);
 	return {
 		...mutationResults,
-		mutate: (...params: [TVariables]) => {
+		mutate: (...params: Parameters<typeof mutationResults.mutate>) => {
 			if (mutationResults.isPending) return;
-			mutationResults.mutate(...params);
+			return mutationResults.mutate(...params);
 		},
 	};
 };

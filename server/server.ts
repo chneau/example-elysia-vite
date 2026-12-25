@@ -1,13 +1,15 @@
 import { compression } from "@chneau/elysia-compression";
 import { logger } from "@chneau/elysia-logger";
+import { PrismaBetterSqlite3 } from "@prisma/adapter-better-sqlite3";
+import { PrismaClient } from "@prisma/client";
 import cors from "@elysiajs/cors";
 import jwt from "@elysiajs/jwt";
 import { serverTiming } from "@elysiajs/server-timing";
-import { PrismaClient } from "@prisma/client";
-import { Elysia, error, t } from "elysia";
+import { Elysia, status, t } from "elysia";
 import { PostInputCreate, PostInputUpdate } from "./prisma/prismabox/Post";
 
-const client = new PrismaClient();
+const adapter = new PrismaBetterSqlite3({ url: "file:./prisma/dev.db" });
+const client = new PrismaClient({ adapter });
 
 (async () => {
 	console.log("Deleting all");
@@ -44,21 +46,22 @@ const app = new Elysia()
 	.use(compression())
 	.use(jwt({ secret: "not_secret" }))
 	.get("/logout", (req) => {
-		if (!req.cookie.auth) return error(401, "Unauthorized");
+		if (!req.cookie.auth) return status(401, "Unauthorized");
 		req.cookie.auth.remove();
 		return "Logged out";
 	})
 	.post(
 		"/login",
 		async (req) => {
-			if (!req.cookie.auth) return error(401, "Unauthorized");
+			if (!req.cookie.auth) return status(401, "Unauthorized");
 			const user = await client.user.findUnique({
 				where: { username: req.body.username },
 				select: { id: true, passwordHash: true, role: true, username: true },
 			});
-			if (!user) return error(401, "Unauthorized");
-			if (user.passwordHash !== req.body.password)
-				return error(401, "Unauthorized");
+			if (!user) return status(401, "Unauthorized");
+			if (user.passwordHash !== req.body.password) {
+				return status(401, "Unauthorized");
+			}
 
 			const exp = Date.now() + 1000 * 60 * 60; // 1 hour
 			req.cookie.auth.set({
@@ -79,16 +82,21 @@ const app = new Elysia()
 	)
 	.get("/", () => "Hello, World!")
 	.get("/users", () =>
-		client.user.findMany({ select: { id: true, username: true, role: true } }),
+		client.user.findMany({
+			select: { id: true, username: true, role: true },
+		}),
 	)
 	.get("/posts", () => client.post.findMany())
 	.post(
 		"/posts",
 		async (req) => {
-			if (!req.cookie.auth) return error(401, "Unauthorized");
-			const profile = await req.jwt.verify(req.cookie.auth.value);
-			if (!profile || typeof profile.id !== "number")
-				return error(401, "Unauthorized");
+			if (!req.cookie.auth) return status(401, "Unauthorized");
+			const token = req.cookie.auth.value;
+			if (typeof token !== "string") return status(401, "Unauthorized");
+			const profile = await req.jwt.verify(token);
+			if (!profile || typeof profile.id !== "number") {
+				return status(401, "Unauthorized");
+			}
 			return await client.post.create({
 				data: { ...req.body, author: { connect: { id: profile.id } } },
 			});
@@ -115,10 +123,13 @@ const app = new Elysia()
 	.delete(
 		"/posts/:id",
 		async (req) => {
-			if (!req.cookie.auth) return error(401, "Unauthorized");
-			const profile = await req.jwt.verify(req.cookie.auth.value);
-			if (!profile || profile.role !== "root")
-				return error(401, "Unauthorized");
+			if (!req.cookie.auth) return status(401, "Unauthorized");
+			const token = req.cookie.auth.value;
+			if (typeof token !== "string") return status(401, "Unauthorized");
+			const profile = await req.jwt.verify(token);
+			if (!profile || profile.role !== "root") {
+				return status(401, "Unauthorized");
+			}
 			return await client.post.delete({ where: { id: req.params.id } });
 		},
 		{ params: t.Object({ id: t.Numeric() }) },

@@ -14,7 +14,7 @@ const client = treaty<Server>("localhost:3000", {
 export const useQueryIndex = () =>
 	useQuery({
 		queryKey: ["index"],
-		queryFn: () => client.index.get().then((x) => x.data ?? ""),
+		queryFn: () => client.get().then((x) => x.data ?? ""),
 		initialData: "",
 	});
 
