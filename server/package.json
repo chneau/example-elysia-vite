@@ -19,7 +19,7 @@
 		"@prisma/adapter-better-sqlite3": "7.10.1",
 		"@prisma/client": "^7.10.1",
 		"elysia": "^1.4.34",
-		"prisma": "7.10.1"
+		"prisma": "8.0.1"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.5.0",
